@@ -5,7 +5,12 @@ from tkinter import messagebox, ttk
 
 from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
 
-from .analysis import analyze_poem, build_rhyme_legend, format_analysis_summary
+from .analysis import (
+    analyze_poem,
+    build_rhyme_legend,
+    format_analysis_summary,
+    format_score_summary,
+)
 from .models import PoemAnalysis
 from .visualization import create_rhythm_figure, embed_figure
 
@@ -137,6 +142,7 @@ class PoetryRhythmApp:
         self.current_analysis = analysis
 
         summary_text = format_analysis_summary(analysis)
+        summary_text += "\n" + format_score_summary(analysis)
         self._set_text_widget(self.summary_text, summary_text)
 
         self._render_rhyme_tab(analysis)

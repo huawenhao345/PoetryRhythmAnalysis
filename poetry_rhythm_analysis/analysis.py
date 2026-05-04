@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import re
 import unicodedata
 from collections.abc import Iterable
@@ -7,6 +8,10 @@ from collections.abc import Iterable
 from pypinyin import Style, lazy_pinyin
 
 from .models import CharacterTone, LineAnalysis, PoemAnalysis, StanzaAnalysis
+from .nlp_utils import build_boundary_scores, get_pos_map, get_word_boundaries
+from .scoring import score_poem
+
+logger = logging.getLogger(__name__)
 
 
 _PAUSE_PUNCTUATION = set("，,。.?？；;：:！!、")
@@ -47,21 +52,30 @@ def analyze_poem(text: str) -> PoemAnalysis:
     stanzas: list[StanzaAnalysis] = []
     all_tone_points: list[CharacterTone] = []
     stanza_start_positions: list[int] = []
+    stanza_ranges: list[tuple[int, int]] = []
 
     global_index = 0
     for stanza_index, stanza_lines in enumerate(stanzas_raw, start=1):
         line_analyses: list[LineAnalysis] = []
         stanza_start_added = False
+        stanza_start: int | None = None
+        stanza_end: int | None = None
 
         for raw_line in stanza_lines:
             line_analysis, line_tones = analyze_line(raw_line, global_index)
             if line_tones:
+                if stanza_start is None:
+                    stanza_start = line_tones[0].global_index + 1
                 global_index = line_tones[-1].global_index + 1
+                stanza_end = line_tones[-1].global_index + 1
                 if not stanza_start_added:
                     stanza_start_positions.append(line_tones[0].global_index + 1)
                     stanza_start_added = True
             line_analyses.append(line_analysis)
             all_tone_points.extend(line_tones)
+
+        if stanza_start is not None and stanza_end is not None:
+            stanza_ranges.append((stanza_start, stanza_end))
 
         stanzas.append(
             StanzaAnalysis(
@@ -77,13 +91,16 @@ def analyze_poem(text: str) -> PoemAnalysis:
             if line.rhyme_key:
                 line.rhyme_color = rhyme_colors[line.rhyme_key]
 
-    return PoemAnalysis(
+    poem = PoemAnalysis(
         original_text=text,
         stanzas=stanzas,
         all_tone_points=all_tone_points,
         rhyme_colors=rhyme_colors,
         stanza_start_positions=stanza_start_positions,
+        stanza_ranges=stanza_ranges,
     )
+    poem.score = score_poem(poem)
+    return poem
 
 
 def split_stanzas(text: str) -> list[list[str]]:
@@ -132,6 +149,7 @@ def analyze_line(
                 pinyin=pinyin_text,
                 tone_number=tone_number,
                 tone_label=tone_to_label(tone_number),
+                trend_label=tone_to_trend_label(tone_number),
                 tone_score=tone_score,
                 cumulative_score=cumulative_score,
                 global_index=global_index,
@@ -151,7 +169,7 @@ def analyze_line(
     return analysis, tone_points
 
 
-def segment_line(line: str) -> list[str]:
+def segment_line(line: str, max_segment_len: int = 7) -> list[str]:
     if any(punct in line for punct in _PAUSE_PUNCTUATION):
         parts = [
             part.strip()
@@ -159,28 +177,61 @@ def segment_line(line: str) -> list[str]:
             if part.strip()
         ]
         if len(parts) > 1:
-            return parts
+            result: list[str] = []
+            for part in parts:
+                result.extend(_segment_single(part, max_segment_len))
+            return result
 
+    return _segment_single(line, max_segment_len)
+
+
+def _segment_single(line: str, max_segment_len: int = 7) -> list[str]:
     visible_chars = [char for char in line if is_visible_character(char)]
+    if not visible_chars:
+        return [line] if line else []
+
     if len(visible_chars) <= 4:
         return ["".join(visible_chars)]
 
-    cut_index = choose_best_cut_index(visible_chars)
+    segments = _recursive_segment(visible_chars, max_segment_len)
+    return ["".join(chars) for chars in segments if chars]
+
+
+def _recursive_segment(
+    chars: list[str], max_segment_len: int, depth: int = 0
+) -> list[list[str]]:
+    if len(chars) <= max_segment_len or depth >= 3:
+        return [chars]
+
+    cut_index = choose_best_cut_index(chars)
     if cut_index is None:
-        return ["".join(visible_chars)]
+        return [chars]
 
-    first = "".join(visible_chars[:cut_index])
-    second = "".join(visible_chars[cut_index:])
-    if not first or not second:
-        return ["".join(visible_chars)]
-    return [first, second]
+    left = chars[:cut_index]
+    right = chars[cut_index:]
 
+    if len(left) < 2 or len(right) < 2:
+        return [chars]
+
+    result: list[list[str]] = []
+    result.extend(_recursive_segment(left, max_segment_len, depth + 1))
+    result.extend(_recursive_segment(right, max_segment_len, depth + 1))
+    return result
 
 def choose_best_cut_index(chars: list[str]) -> int | None:
     length = len(chars)
     best_index: int | None = None
     best_score = float("-inf")
     target = max(2.0, length * 0.36)
+
+    char_str = "".join(chars)
+    try:
+        word_boundaries = get_word_boundaries(char_str)
+        pos_map = get_pos_map(char_str)
+        nlp_scores = build_boundary_scores(char_str, word_boundaries, pos_map)
+    except Exception:
+        logger.debug("NLP features unavailable — falling back to heuristics", exc_info=True)
+        nlp_scores = {}
 
     for index in range(1, length):
         left_length = index
@@ -206,6 +257,8 @@ def choose_best_cut_index(chars: list[str]) -> int | None:
             score += 0.6
         if length >= 8 and left_length in {2, 3, 4}:
             score += 0.9
+
+        score += nlp_scores.get(index, 0.0)
 
         if score > best_score:
             best_score = score
@@ -249,6 +302,14 @@ def tone_to_label(tone_number: int) -> str:
     if tone_number in {3, 4}:
         return "下"
     return "平"
+
+
+def tone_to_trend_label(tone_number: int) -> str:
+    if tone_number == 2:
+        return "上扬"
+    if tone_number in {3, 4}:
+        return "下降"
+    return "平缓"
 
 
 def get_rhyme_key(line: str) -> str:
@@ -306,4 +367,36 @@ def build_rhyme_legend(analysis: PoemAnalysis) -> str:
     lines = ["尾韵映射："]
     for rhyme_key, color in analysis.rhyme_colors.items():
         lines.append(f"{rhyme_key} -> {color}")
+    return "\n".join(lines)
+
+
+def build_trend_summary(analysis: PoemAnalysis) -> str:
+    counts = {"上扬": 0, "平缓": 0, "下降": 0}
+    for point in analysis.all_tone_points:
+        counts[point.trend_label] = counts.get(point.trend_label, 0) + 1
+
+    total = sum(counts.values())
+    if total == 0:
+        return "韵律统计：暂无可统计字符"
+
+    lines = ["韵律统计："]
+    for key in ("上扬", "平缓", "下降"):
+        value = counts[key]
+        ratio = value / total * 100
+        lines.append(f"{key} {value} 字 ({ratio:.1f}%)")
+    return " | ".join(lines)
+
+
+def format_score_summary(analysis: PoemAnalysis) -> str:
+    s = analysis.score
+    lines = [
+        "═" * 32,
+        "【诗歌评分】",
+        f"节奏得分  {s.rhythm:5.1f} / 100",
+        f"平仄变化  {s.tone_variation:5.1f} / 100",
+        f"尾韵质量  {s.rhyme_quality:5.1f} / 100",
+        f"结构平衡  {s.structure:5.1f} / 100",
+        f"{'─' * 20}",
+        f"综合评分  {s.overall:5.1f} / 100",
+    ]
     return "\n".join(lines)

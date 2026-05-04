@@ -9,6 +9,7 @@ class CharacterTone:
     pinyin: str
     tone_number: int
     tone_label: str
+    trend_label: str
     tone_score: float
     cumulative_score: float
     global_index: int
@@ -33,9 +34,20 @@ class StanzaAnalysis:
 
 
 @dataclass(slots=True)
+class PoemScore:
+    rhythm: float = 0.0
+    tone_variation: float = 0.0
+    rhyme_quality: float = 0.0
+    structure: float = 0.0
+    overall: float = 0.0
+
+
+@dataclass(slots=True)
 class PoemAnalysis:
     original_text: str
     stanzas: list[StanzaAnalysis]
     all_tone_points: list[CharacterTone]
     rhyme_colors: dict[str, str]
     stanza_start_positions: list[int]
+    stanza_ranges: list[tuple[int, int]]
+    score: PoemScore = field(default_factory=PoemScore)

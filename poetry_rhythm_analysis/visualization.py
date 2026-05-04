@@ -35,12 +35,42 @@ def create_rhythm_figure(analysis: PoemAnalysis) -> Figure:
     x_values = [point.global_index + 1 for point in analysis.all_tone_points]
     y_values = [point.cumulative_score for point in analysis.all_tone_points]
 
-    axis.plot(x_values, y_values, color="#34495e", linewidth=2)
-    axis.scatter(x_values, y_values, color="#2c3e50", s=12, zorder=3)
+    for stanza_idx, (start_x, end_x) in enumerate(analysis.stanza_ranges, start=1):
+        if stanza_idx % 2 == 0:
+            axis.axvspan(
+                start_x - 0.5, end_x + 0.5, color="#ecf0f1", alpha=0.45, zorder=0
+            )
 
-    for start_position in analysis.stanza_start_positions:
+    axis.plot(x_values, y_values, color="#34495e", linewidth=2, zorder=2)
+
+    trend_colors = {"上扬": "#e67e22", "平缓": "#7f8c8d", "下降": "#2980b9"}
+    for trend_label, color in trend_colors.items():
+        trend_points = [
+            point
+            for point in analysis.all_tone_points
+            if point.trend_label == trend_label
+        ]
+        if not trend_points:
+            continue
+        trend_x = [point.global_index + 1 for point in trend_points]
+        trend_y = [point.cumulative_score for point in trend_points]
+        axis.scatter(
+            trend_x, trend_y, color=color, s=16, alpha=0.85, zorder=3, label=trend_label
+        )
+
+    for stanza_idx, start_position in enumerate(
+        analysis.stanza_start_positions, start=1
+    ):
         axis.axvline(
             start_position, color="#d35400", linestyle="--", linewidth=1.2, alpha=0.7
+        )
+        axis.text(
+            start_position + 0.1,
+            axis.get_ylim()[1],
+            f"节{stanza_idx}",
+            color="#d35400",
+            fontsize=9,
+            va="top",
         )
 
     axis.set_title("诗歌韵律变化图")
@@ -48,6 +78,7 @@ def create_rhythm_figure(analysis: PoemAnalysis) -> Figure:
     axis.set_ylabel("韵律趋势")
     axis.grid(True, alpha=0.25)
     axis.margins(x=0.01)
+    axis.legend(loc="upper left")
     return figure
 
 
