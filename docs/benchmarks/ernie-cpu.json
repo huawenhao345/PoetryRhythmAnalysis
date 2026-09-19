@@ -1,0 +1,31 @@
+{
+  "platform": "Windows-10-10.0.19045-SP0",
+  "python": "3.12.3",
+  "logical_cpu_count": 16,
+  "model": "ernie",
+  "characters": 35,
+  "cold_seconds": 2.381845700001577,
+  "warm_seconds": [
+    0.042650800009141676,
+    0.045833500000298955,
+    0.046260199989774264
+  ],
+  "process_rss_mib": 569.50390625,
+  "network_blocked": true,
+  "provenance": {
+    "boundary_provider": "ernie",
+    "boundary_version": "ernie-1.0_aishellcsmsc_ckpt_1.3.0",
+    "pronunciation_provider": "pypinyin-context",
+    "pronunciation_version": "0.55.0",
+    "jieba_version": "0.42.1",
+    "dictionary_version": "0.55.0",
+    "boundary_manifest_sha256": "512bdb70e1d91e502ff19c96e42d72b1cde20faaf4c2e50cbcf0033d09675ee2",
+    "boundary_model_source": "https://github.com/PaddlePaddle/PaddleSpeech/tree/develop/examples/other/rhy",
+    "boundary_runtime": "onnx",
+    "engine": "2.0",
+    "rhyme_table": "GF0020-2019-appmap-1",
+    "rhyme_source": "https://hudong.moe.gov.cn/jyb_sjzl/ziliao/A19/202111/t20211118_580734.html",
+    "sandhi_rules": "conservative-1"
+  },
+  "note": "Single-host smoke benchmark, not a performance guarantee or accuracy evaluation."
+}

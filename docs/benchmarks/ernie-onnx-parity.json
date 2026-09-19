@@ -1,0 +1,48 @@
+{
+  "checkpoint": "snapshot_iter_2600.pdz",
+  "paddle": "2.6.2",
+  "onnxruntime": "1.23.2",
+  "provider": "CPUExecutionProvider",
+  "checks": [
+    {
+      "han_or_ascii_count": 1,
+      "max_absolute_logit_error": 1.1920928955078125e-06,
+      "labels_identical": true
+    },
+    {
+      "han_or_ascii_count": 8,
+      "max_absolute_logit_error": 2.6226043701171875e-06,
+      "labels_identical": true
+    },
+    {
+      "han_or_ascii_count": 8,
+      "max_absolute_logit_error": 3.4570693969726562e-06,
+      "labels_identical": true
+    },
+    {
+      "han_or_ascii_count": 7,
+      "max_absolute_logit_error": 2.86102294921875e-06,
+      "labels_identical": true
+    },
+    {
+      "han_or_ascii_count": 50,
+      "max_absolute_logit_error": 3.337860107421875e-06,
+      "labels_identical": true
+    },
+    {
+      "han_or_ascii_count": 98,
+      "max_absolute_logit_error": 5.0067901611328125e-06,
+      "labels_identical": true
+    }
+  ],
+  "inference_ms": [
+    18.123499990906566,
+    13.771700003417209,
+    12.833200002205558,
+    13.182199996663257,
+    33.465100001194514,
+    40.9706000064034
+  ],
+  "setup_and_validation_seconds": 24.46343099999649,
+  "accuracy_claim": "No modern-poetry accuracy estimate; conversion parity only."
+}

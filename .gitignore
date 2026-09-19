@@ -8,3 +8,18 @@ wheels/
 
 # Virtual environments
 .venv
+node_modules/
+.pytest_cache/
+.ruff_cache/
+.cache/
+.coverage
+htmlcov/
+web/dist/
+web/test-results/
+web/playwright-report/
+src/poetry_rhythm_analysis/static/
+.poetry-rhythm/
+.model-build/
+.env
+*.log
+*.tsbuildinfo

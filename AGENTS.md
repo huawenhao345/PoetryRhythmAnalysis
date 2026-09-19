@@ -1,45 +1,47 @@
-# AGENTS.md
+# Project conventions
 
-## Setup
+## Setup / run
 
-```bash
-uv sync          # install dependencies from uv.lock
-```
+- Python 3.12.3+. Use **uv**, never pip. `uv sync --group dev`; retain `--extra g2pw` when needed.
+- Frontend: `cd web`, `npm ci`, `npm run build`. Output: `src/poetry_rhythm_analysis/static/`.
+- `uv run poetry-rhythm serve` starts FastAPI on **127.0.0.1:8765**. `main.py` invokes the same CLI. No Tkinter remains.
+- Runtime data: `.poetry-rhythm/` or `--data-dir`; never commit databases, model weights, secrets or local exports.
+- ERNIE conversion uses a separate **Python 3.10** environment under `research/ernie`; do not install old Paddle dependencies into the application environment.
 
-Python 3.12.3+ required (see `.python-version`). Use `uv` for everything — no `pip`.
+## Storage preference
 
-## Run
-
-```bash
-uv run python main.py
-```
-
-This launches a Tkinter desktop GUI. There is no CLI mode.
+- The user prefers **D:** for future downloads and installations; avoid adding large caches to **C:**. Before dependency installation or browser downloads, explicitly set `UV_CACHE_DIR`, `npm_config_cache`, and `PLAYWRIGHT_BROWSERS_PATH` to subdirectories of this project's `.cache/` on D:. Set `HF_HOME` and `TORCH_HOME` there when using tools that download model assets.
+- For newly installed Python interpreters, set `UV_PYTHON_INSTALL_DIR` to this project's `.cache/python/`. Existing virtual environments still refer to interpreters on C:; do not remove or move those interpreters without rebuilding and verifying the affected environments.
+- Keep model assets under `.poetry-rhythm/models/` and conversion downloads under `.model-build/`, both on D:. C: uv/npm caches are shared with other projects; inventory them separately and do not treat their full size as this project's additions.
 
 ## Architecture
 
-Single flat package at `poetry_rhythm_analysis/`. Entrypoint `main.py` just calls `poetry_rhythm_analysis.app.run_app()`.
+- `src/poetry_rhythm_analysis/domain.py`: Pydantic research contracts.
+- `text.py`, `analysis.py`: pure text normalization, `analyze` and `derive`.
+- `providers.py`: BoundaryPredictor / PronunciationProvider adapters, loaded in the worker only.
+- `jobs.py`: one persistent spawn worker and FIFO tasks. Cancelled results never become completed.
+- `storage.py`, `migrations/`: SQLAlchemy SQLite and Alembic.
+- `api.py`: `/api/v1` REST and SSE. Queue submission must run on the event loop, not in sync endpoint threads.
+- `online.py`: opt-in HTTP model, backend-only key, strict source evidence validation.
+- `exports.py`: reproducible SVG/CSV; frontend `api.ts` adds PNG iTXt metadata.
+- `web/src/`: React TypeScript UI and SVG charts.
+- `research/`: explicit downloads, isolated conversion/parity verification, JSONL evaluation.
 
-| Module | Role |
-|--------|------|
-| `models.py` | Dataclasses (`CharacterTone`, `LineAnalysis`, `StanzaAnalysis`, `PoemAnalysis`, `PoemScore`) |
-| `analysis.py` | NLP-enhanced line segmentation (jieba), tone scoring, rhyme detection, poem scoring |
-| `nlp_utils.py` | jieba word segmentation, POS tagging, word-boundary scoring, LLM segmenter hook |
-| `scoring.py` | Multi-dimension poem scoring (rhythm / tone variation / rhyme quality / structure) |
-| `visualization.py` | Matplotlib figure + TkAgg canvas |
-| `app.py` | Tkinter UI (text input, 3-tab output: summary / chart / rhyme) |
+## Invariants
 
-## Gotchas
+- Preserve punctuation, whitespace and blank lines; normalize only CRLF/CR to LF.
+- Character IDs use Unicode codepoint offsets, never JS UTF-16 indices. UI uses backend IDs; emoji and supplementary Han must stay aligned.
+- Visual newlines are not prosodic boundaries. Keep upstream sentence-end labels separately.
+- Predictions and annotations are separate. Override 0 explicitly removes a boundary. Never mutate saved results/readings.
+- New text means a new revision; old readings stay on their old revision.
+- Unknown and neutral tones differ; lexical and surface tones differ. Curves are schematic, not measured pitch.
+- No literary quality score. Isolated rhymes do not count as repeated rhyme.
+- No silent fallback on model failure. No downloads during inference. Verify manifest hashes on model load.
+- Online suggestions require explicit opt-in and adoption; validate IDs and quotes. Do not export keys.
+- Add migrations for future schema changes; do not edit already-applied migrations.
 
-- `visualization.py:5` calls `matplotlib.use("TkAgg")` at module level. Any import of matplotlib before `visualization` will break the backend selection.
-- The app embeds a Matplotlib chart in Tkinter — there are no headless tests and no CLI mode. Testing UI logic requires a display.
-- Font fallback order is hardcoded for Chinese glyphs: `Microsoft YaHei` → `SimHei` → `Noto Sans CJK SC`. Linux/macOS may need fonts installed.
-- Tone scoring: tone 1=0.0 (level), tone 2=+1.0 (rising), tone 3=-0.6 (falling), tone 4=-1.0 (falling), tone 5/unknown=0.0.
-- Line segmentation (`analysis.py`) uses NLP: jieba word boundaries + POS-aware scoring + recursive multi-segment splitting. Falls back to character-level heuristics if jieba features are unavailable.
-- Rhyme is detected by taking the last visible character's pinyin final.
-- `nlp_utils.build_llm_segmenter()` is a hook for future small-LLM integration (transformers). Currently returns `None`; the default NLP-based segmenter is used instead.
-- Poem scoring (`score_poem`) runs automatically during `analyze_poem` and weights: rhythm (25%), tone variation (30%), rhyme quality (25%), structure (20%).
+## Checks
 
-## Testing
-
-No test suite exists. To verify a change, launch the GUI and paste sample text manually.
+`uv run pytest -q`; `uv run ruff check src tests research`; then in web: `npm run test`, `npm run build`, `npm run test:e2e`.
+Playwright uses port 8766 and `.poetry-rhythm/e2e`; never use the real poem library for test fixtures.
+Inspect desktop/mobile screenshots for UI changes. Distinguish software correctness from model accuracy; do not invent modern-poetry accuracy figures.

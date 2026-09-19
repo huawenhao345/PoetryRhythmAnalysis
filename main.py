@@ -1,5 +1,5 @@
-from poetry_rhythm_analysis.app import run_app
+from poetry_rhythm_analysis.cli import main
 
 
 if __name__ == "__main__":
-    run_app()
+    main()
